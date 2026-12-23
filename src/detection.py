@@ -10,13 +10,8 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 
 IMAGE_PATH = ROOT_DIR / "data" / "images" / "traffic.jpg"
 
-OUTPUT_PATH = (
-    ROOT_DIR / "results" / "images" / "detection_conf_025.jpg"
-)
-
-PREDICTION_PATH = (
-    ROOT_DIR / "results" / "metrics" / "predictions_conf_025.json"
-)
+IMAGE_DIR = ROOT_DIR / "results" / "images"
+METRICS_DIR = ROOT_DIR / "results" / "metrics"
 
 # 2. Define model configuration
 MODEL_NAME = "yolov8n.pt"
@@ -25,8 +20,9 @@ CONF_THRESHOLD = 0.25
 NMS_IOU_THRESHOLD = 0.70
 IMAGE_SIZE = 640
 DEVICE = "cpu"
-
 TARGET_CLASSES = [0, 1, 2, 3, 5, 7]
+
+CONF_THRESHOLDS = (0.25, 0.50, 0.75)
 
 # 3. Load YOLOv8n model
 def load_model(model_name: str) -> YOLO:
@@ -234,7 +230,7 @@ def draw_predictions(image, predictions: list):
 
 # 5. Main function
 def main() -> None:
-    """Check input image and pretrained YOLOv8n model."""
+    """Run YOLOv8n detection at three confidence thresholds."""
 
     # Load original image
     image = cv2.imread(str(IMAGE_PATH))
@@ -247,7 +243,7 @@ def main() -> None:
     print("Image loaded successfully!")
     print("Image shape:", image.shape)
 
-    # Load pretrained model
+    # Load pretrained model once
     model = load_model(MODEL_NAME)
 
     # Display model information
@@ -256,7 +252,7 @@ def main() -> None:
     print("Model:", MODEL_NAME)
     print("Device configuration:", DEVICE)
     print("Image size:", IMAGE_SIZE)
-    print("Confidence threshold:", CONF_THRESHOLD)
+    print("Confidence thresholds:", CONF_THRESHOLDS)
     print("NMS IoU threshold:", NMS_IOU_THRESHOLD)
     print("Total model classes:", len(model.names))
 
@@ -268,89 +264,70 @@ def main() -> None:
 
     print("\n=======================================")
 
-    # Run object detection
-    result = run_detection(
-        model,
-        image,
-        CONF_THRESHOLD
-    )
-
-    # Display detection summary
-    print("\n========== DETECTION RESULTS ==========")
-
-    print("Confidence threshold:", CONF_THRESHOLD)
-    print("Total detections:", len(result.boxes))
-
-    print("\nDetected objects:")
-
-    # Display predicted classes and confidence scores
-    for index, box in enumerate(result.boxes, start=1):
-
-        class_id = int(box.cls.item())
-        class_name = result.names[class_id]
-        confidence = float(box.conf.item())
-
-        print(
-            f"Object {index:02d} | "
-            f"Class: {class_name:<12} | "
-            f"Confidence: {confidence:.4f}"
-        )
-
-    print("\n=======================================")
-
-    # Extract predictions
-    predictions = extract_predictions(result)
-
-    # Verify prediction count
-    if len(predictions) != len(result.boxes):
-        raise ValueError("Prediction count mismatch.")
-
-    # Inspect first prediction
-    if predictions:
-        print("\nFirst prediction information:")
-        print(json.dumps(predictions[0], indent=4))
-
-    # Save prediction results
-    save_predictions(predictions, PREDICTION_PATH)
-
-    # Draw YOLOv8n predictions
-    annotated_image = draw_predictions(image, predictions)
+    # Store detection statistics
+    totals = {}
 
     # Create output directory
-    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    IMAGE_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Save detection image
-    success = cv2.imwrite(
-        str(OUTPUT_PATH),
-        annotated_image,
-        [cv2.IMWRITE_JPEG_QUALITY, 95]
-    )
+    # Run detection at each confidence threshold
+    for threshold in CONF_THRESHOLDS:
 
-    if not success:
-        raise IOError(f"Failed to save image: {OUTPUT_PATH}")
+        # Generate output filenames
+        tag = f"{round(threshold * 100):03d}"
 
-    print("\nDetection image saved successfully!")
-    print("Output path:", OUTPUT_PATH)
+        image_path = IMAGE_DIR / f"detection_conf_{tag}.jpg"
 
-    # Preview detection image
-    preview_width = 1200
+        json_path = METRICS_DIR / f"predictions_conf_{tag}.json"
 
-    height, width = annotated_image.shape[:2]
-    preview_height = int(height * preview_width / width)
+        # Run YOLOv8n inference
+        result = run_detection(
+            model,
+            image,
+            threshold
+        )
 
-    resized_image = cv2.resize(
-        annotated_image,
-        (preview_width, preview_height),
-        interpolation=cv2.INTER_AREA
-    )
+        # Extract predictions
+        predictions = extract_predictions(result)
 
-    cv2.imshow(
-        "YOLOv8n Detection - Confidence 0.25",
-        resized_image
-    )
+        # Verify prediction count
+        if len(predictions) != len(result.boxes):
+            raise ValueError("Prediction count mismatch.")
 
-    cv2.waitKey(0)
-    cv2.destroyAllWindows()
+        # Save predictions to JSON
+        save_predictions(predictions, json_path)
+
+        # Draw predicted bounding boxes
+        annotated = draw_predictions(image, predictions)
+
+        # Save detection image
+        success = cv2.imwrite(
+            str(image_path),
+            annotated,
+            [cv2.IMWRITE_JPEG_QUALITY, 95]
+        )
+
+        if not success:
+            raise IOError(
+                f"Failed to save image: {image_path}"
+            )
+
+        print("Image saved successfully!")
+        print("Output path:", image_path)
+
+        # Store total detections
+        totals[threshold] = len(predictions)
+
+    # Display experiment summary
+    print("\n========== EXPERIMENT SUMMARY ==========")
+
+    print("Confidence | Total detections")
+
+    for threshold, total in totals.items():
+        print(f"{threshold:.2f}       | {total}")
+
+    print("========================================")
+
 
 if __name__ == "__main__":
     main()
