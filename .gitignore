@@ -221,3 +221,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ==========================================
+# YOLOv8 Object Detection
+# ==========================================
+
+# Pretrained model weights
+*.pt
+
+# Ultralytics automatically generated outputs
+runs/
