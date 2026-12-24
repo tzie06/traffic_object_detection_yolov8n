@@ -1,6 +1,6 @@
 # Traffic Object Detection with YOLOv8n
 
-**Cao Lê Tường Vy** · Deep Learning · Group demo, slide 11
+**Cao Lê Tường Vy** · Deep Learning · 
 
 How does the confidence threshold affect which road users YOLOv8n detects? I tested a pretrained model on one traffic photograph, using 23 manually annotated objects as ground truth. I changed only the confidence threshold across three runs.
 
