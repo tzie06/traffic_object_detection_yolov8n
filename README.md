@@ -130,6 +130,45 @@ For each row, check that TP + FP equals the detection count and TP + FN equals 2
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v -b
 ```
+## Automated Demo
+
+The project includes an automated demonstration script that
+presents Ground Truth annotations, YOLOv8n predictions and
+evaluation results across three confidence thresholds.
+
+### Run the demo
+
+```powershell
+python demo.py
+```
+
+### Run in fullscreen mode
+
+```powershell
+python demo.py --fullscreen --seconds 10
+```
+
+### Run inference and regenerate results before presentation
+
+```powershell
+python demo.py --refresh --fullscreen --seconds 10
+```
+
+### Validate demo input files
+
+```powershell
+python demo.py --check
+```
+
+### Keyboard Controls
+
+| Key | Function |
+|---|---|
+| Space | Pause or resume |
+| A | Previous screen |
+| D | Next screen |
+| R | Restart presentation |
+| Esc | Exit presentation |
 
 The recorded local run passed **41 of 41 tests** across ground truth (7), evaluation (13), counting (11) and visualization (10).
 
