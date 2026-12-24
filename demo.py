@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent
 IMAGES = ROOT / "results/images"
 CHARTS = ROOT / "results/charts"
 CSV = ROOT / "results/metrics/evaluation_summary.csv"
-WINDOW = "YOLOv8n | Cao Le Tuong Vy"
+WINDOW = "YOLOv8n | Group 02"
 W, H = 1600, 900
 
 
@@ -46,7 +46,7 @@ def load_rows():
 
 def make_slides(rows):
     slides = [
-        ("Traffic object detection | YOLOv8n", "Cao Le Tuong Vy   /   COCO pretrained   /   CPU   /   imgsz 640   /   NMS IoU 0.70",
+        ("Traffic object detection | YOLOv8n", "Group 02   /   COCO pretrained   /   CPU   /   imgsz 640   /   NMS IoU 0.70",
          ROOT / "data/images/traffic.jpg"),
         ("Ground truth | 23 objects", "12 vehicles   /   1 pedestrian   /   10 riders   /   Manually annotated in VIA",
          IMAGES / "ground_truth.jpg"),
