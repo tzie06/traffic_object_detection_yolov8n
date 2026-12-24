@@ -162,9 +162,127 @@ def prepare_ground_truth(
 
     return ground_truth
 
-# 6. Main function
+# 6. Match predictions with Ground Truth
+def match_predictions(
+    predictions,
+    ground_truth,
+    iou_threshold=IOU_THRESHOLD
+):
+    """Greedy one-to-one matching by descending confidence."""
+
+    # Validate IoU threshold
+    if not 0 < iou_threshold <= 1:
+        raise ValueError("Invalid IoU threshold")
+
+    # Store matched Ground Truth IDs
+    used = set()
+
+    # Store detailed matching results
+    details = []
+
+    # Sort predictions by descending confidence
+    for pred in sorted(
+        predictions,
+        key=lambda p: p["confidence"],
+        reverse=True
+    ):
+
+        best_id = None
+        best_iou = 0.0
+
+        # Find the best matching Ground Truth
+        for gt in ground_truth:
+
+            # Skip matched objects and different classes
+            if (
+                gt["id"] in used
+                or gt["class_name"] != pred["class_name"]
+            ):
+                continue
+
+            # Calculate IoU
+            score = calculate_iou(
+                pred["bbox"],
+                gt["bbox"]
+            )
+
+            # Select the highest IoU
+            if score > best_iou:
+                best_iou = score
+                best_id = gt["id"]
+
+        # Determine matching status
+        matched = (
+            best_id is not None
+            and best_iou >= iou_threshold
+        )
+
+        if matched:
+            used.add(best_id)
+
+        # Store matching information
+        details.append({
+            "prediction_id": pred["id"],
+            "class_name": pred["class_name"],
+            "confidence": pred["confidence"],
+            "matched_gt_id": best_id if matched else None,
+            "best_iou": best_iou,
+            "status": "TP" if matched else "FP"
+        })
+
+    # Find unmatched Ground Truth objects
+    missed = [
+        gt for gt in ground_truth
+        if gt["id"] not in used
+    ]
+
+    # Return evaluation results
+    return {
+        "tp": len(used),
+        "fp": len(predictions) - len(used),
+        "fn": len(missed),
+        "total_predictions": len(predictions),
+        "total_ground_truth": len(ground_truth),
+        "matching_results": details,
+        "unmatched_gt": missed
+    }
+
+# 7. Calculate evaluation metrics
+def calculate_metrics(tp: int, fp: int, fn: int) -> dict:
+    """Calculate Precision, Recall and F1-score."""
+
+    # Validate input values
+    if tp < 0 or fp < 0 or fn < 0:
+        raise ValueError("TP, FP and FN must be non-negative.")
+
+    # Calculate Precision
+    if tp + fp > 0:
+        precision = tp / (tp + fp)
+    else:
+        precision = 0.0
+
+    # Calculate Recall
+    if tp + fn > 0:
+        recall = tp / (tp + fn)
+    else:
+        recall = 0.0
+
+    # Calculate F1-score
+    if 2 * tp + fp + fn > 0:
+        f1_score = (2 * tp) / (2 * tp + fp + fn)
+    else:
+        f1_score = 0.0
+
+    # Return evaluation metrics
+    return {
+        "precision": precision,
+        "recall": recall,
+        "f1_score": f1_score
+    }
+
+# 8. Main function
 def main() -> None:
-    """Load and verify Ground Truth and prediction data."""
+    """Evaluate YOLOv8n predictions at three confidence thresholds."""
 
     # Load Ground Truth
     ground_truth = prepare_ground_truth(
@@ -174,11 +292,12 @@ def main() -> None:
 
     print("\n========== GROUND TRUTH ==========")
     print("Total Ground Truth objects:", len(ground_truth))
+    print("Evaluation IoU threshold:", IOU_THRESHOLD)
 
-    print("\nFirst Ground Truth object:")
-    print(json.dumps(ground_truth[0], indent=4))
+    # Store evaluation results
+    evaluation_results = []
 
-    # Load predictions at three confidence thresholds
+    # Evaluate each confidence threshold
     for threshold in CONF_THRESHOLDS:
 
         tag = f"{round(threshold * 100):03d}"
@@ -187,29 +306,79 @@ def main() -> None:
             METRICS_DIR / f"predictions_conf_{tag}.json"
         )
 
+        # Load predictions
         predictions = load_predictions(prediction_path)
 
-        print("\n========== PREDICTIONS ==========")
-        print("Confidence threshold:", threshold)
-        print("Total predictions:", len(predictions))
+        # Perform greedy matching
+        result = match_predictions(
+            predictions,
+            ground_truth,
+            IOU_THRESHOLD
+        )
 
-        if predictions:
+        # Calculate evaluation metrics
+        metrics = calculate_metrics(
+            result["tp"],
+            result["fp"],
+            result["fn"]
+        )
 
-            print("\nFirst prediction:")
-            print(json.dumps(predictions[0], indent=4))
+        # Get unmatched Ground Truth IDs
+        unmatched_ids = [
+            gt["id"] for gt in result["unmatched_gt"]
+        ]
 
-            # Calculate IoU for the first pair
-            iou = calculate_iou(
-                ground_truth[0]["bbox"],
-                predictions[0]["bbox"]
-            )
+        # Store evaluation results
+        evaluation_results.append({
+            "confidence": threshold,
+            "total": len(predictions),
+            "tp": result["tp"],
+            "fp": result["fp"],
+            "fn": result["fn"],
+            "precision": metrics["precision"],
+            "recall": metrics["recall"],
+            "f1_score": metrics["f1_score"],
+            "unmatched_ids": unmatched_ids
+        })
 
-            print(f"\nFirst pair IoU: {iou:.4f}")
+    # Display evaluation summary
+    print("\n================ EVALUATION SUMMARY ================")
 
-        else:
-            print("No predictions found.")
+    print(
+        f"{'Conf':<8}"
+        f"{'Total':<8}"
+        f"{'TP':<6}"
+        f"{'FP':<6}"
+        f"{'FN':<6}"
+        f"{'Precision':<13}"
+        f"{'Recall':<12}"
+        f"{'F1-score':<12}"
+    )
 
-    print("\nData verification completed!")
+    for row in evaluation_results:
+
+        print(
+            f"{row['confidence']:<8.2f}"
+            f"{row['total']:<8}"
+            f"{row['tp']:<6}"
+            f"{row['fp']:<6}"
+            f"{row['fn']:<6}"
+            f"{row['precision']:<13.2%}"
+            f"{row['recall']:<12.2%}"
+            f"{row['f1_score']:<12.2%}"
+        )
+
+    # Display missed Ground Truth IDs
+    print("\n========== MISSED GROUND TRUTH ==========")
+
+    for row in evaluation_results:
+
+        print(
+            f"Confidence {row['confidence']:.2f}: "
+            f"{row['unmatched_ids']}"
+        )
+
+    print("\nEvaluation completed successfully!")
 
 
 if __name__ == "__main__":
